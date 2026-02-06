@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>定时语音播报器</title>
+    <style>
+        body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background: #f4f7f6; }
+        .card { background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); text-align: center; }
+        input, button { padding: 10px; margin: 10px; border-radius: 5px; border: 1px solid #ddd; }
+        button { background: #007bff; color: white; cursor: pointer; border: none; }
+        button:hover { background: #0056b3; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>定时语音播报</h2>
+    <input type="time" id="alarmTime">
+    <input type="text" id="speakText" placeholder="输入播报内容">
+    <br>
+    <button onclick="setAlarm()">设定闹钟</button>
+    <p id="status">等待设定...</p>
+</div>
+
+<script>
+    function setAlarm() {
+        const time = document.getElementById('alarmTime').value;
+        const text = document.getElementById('speakText').value;
+        const status = document.getElementById('status');
+
+        if (!time || !text) {
+            alert("请选择时间和输入内容！");
+            return;
+        }
+
+        status.innerText = `已设定：将在 ${time} 播报 "${text}"`;
+
+        // 检查时间的定时器
+        const checkTimer = setInterval(() => {
+            const now = new Date();
+            const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            
+            if (currentTime === time) {
+                speak(text);
+                clearInterval(checkTimer); // 播报后停止定时器
+                status.innerText = "播报完成！";
+            }
+        }, 1000);
+    }
+
+    function speak(message) {
+        const msg = new SpeechSynthesisUtterance(message);
+        msg.lang = 'zh-CN';
+        window.speechSynthesis.speak(msg);
+    }
+</script>
+
+</body>
+</html>
