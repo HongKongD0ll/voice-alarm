@@ -2,58 +2,163 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>定时语音播报器</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>剧本工厂 Pro</title>
     <style>
-        body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background: #f4f7f6; }
-        .card { background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); text-align: center; }
-        input, button { padding: 10px; margin: 10px; border-radius: 5px; border: 1px solid #ddd; }
-        button { background: #007bff; color: white; cursor: pointer; border: none; }
-        button:hover { background: #0056b3; }
+        :root { --primary: #007aff; --bg: #f2f2f7; --card: #ffffff; }
+        body { font-family: -apple-system, sans-serif; background: var(--bg); margin: 0; padding: 0; }
+        
+        /* 主界面 */
+        .app-container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        h1 { font-size: 24px; margin: 0; color: #1c1c1e; }
+        .btn-add { background: var(--primary); color: white; border: none; padding: 10px 20px; border-radius: 20px; font-weight: bold; }
+
+        /* 剧本列表卡片 */
+        .script-item { background: var(--card); padding: 15px; border-radius: 12px; margin-bottom: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); display: flex; justify-content: space-between; align-items: center; }
+        .script-info { flex: 1; cursor: pointer; }
+
+        /* 编辑界面 */
+        .editor-view { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--bg); overflow-y: auto; z-index: 100; }
+        .editor-header { background: #fff; padding: 15px; display: flex; align-items: center; border-bottom: 1px solid #ddd; sticky: top; }
+        .btn-back { border: none; background: none; color: var(--primary); font-size: 16px; margin-right: 15px; }
+        
+        /* 折叠框设计 */
+        details { background: #fff; margin-bottom: 10px; border-radius: 10px; overflow: hidden; border: 1px solid #e5e5ea; }
+        summary { padding: 15px; font-weight: bold; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+        summary::after { content: '展开'; color: var(--primary); font-size: 12px; }
+        details[open] summary::after { content: '收起'; }
+        
+        .card-inner { padding: 15px; border-top: 1px solid #eee; }
+        textarea { width: 100%; min-height: 150px; border: 1px solid #ddd; border-radius: 8px; padding: 10px; font-size: 15px; box-sizing: border-box; background: #fafafa; }
+        
+        .copy-btn { width: 100%; background: #28a745; color: white; border: none; padding: 10px; border-radius: 8px; margin-top: 10px; font-weight: bold; }
+        .save-btn { background: var(--primary); color: white; border: none; padding: 12px; border-radius: 8px; width: 100%; margin-top: 20px; font-size: 16px; }
     </style>
 </head>
 <body>
 
-<div class="card">
-    <h2>定时语音播报</h2>
-    <input type="time" id="alarmTime">
-    <input type="text" id="speakText" placeholder="输入播报内容">
-    <br>
-    <button onclick="setAlarm()">设定闹钟</button>
-    <p id="status">等待设定...</p>
+<div class="app-container" id="listView">
+    <header>
+        <h1>剧本管理</h1>
+        <button class="btn-add" onclick="createNewScript()">+ 新建</button>
+    </header>
+    <div id="scriptList">
+        </div>
+</div>
+
+<div class="editor-view" id="editorView">
+    <div class="editor-header">
+        <button class="btn-back" onclick="closeEditor()">← 返回</button>
+        <input type="text" id="scriptTitle" style="border:none; font-size:18px; font-weight:bold; flex:1;" placeholder="剧本名称">
+    </div>
+    
+    <div style="padding: 15px;">
+        <details>
+            <summary>角色信息</summary>
+            <div class="card-inner">
+                <textarea id="roleInfo" placeholder="粘贴角色描述..."></textarea>
+                <button class="copy-btn" onclick="copyText('roleInfo')">一键复制角色卡</button>
+            </div>
+        </details>
+
+        <details>
+            <summary>剧情/场景信息</summary>
+            <div class="card-inner">
+                <textarea id="sceneInfo" placeholder="粘贴剧情描述..."></textarea>
+                <button class="copy-btn" onclick="copyText('sceneInfo')">一键复制剧情卡</button>
+            </div>
+        </details>
+
+        <details>
+            <summary>系统提示词 (Prompt)</summary>
+            <div class="card-inner">
+                <textarea id="promptInfo" placeholder="输入要求 AI 遵循的指令..."></textarea>
+                <button class="copy-btn" onclick="copyText('promptInfo')">一键复制提示词</button>
+            </div>
+        </details>
+
+        <button class="save-btn" onclick="saveCurrentScript()">保存到云端/本地</button>
+    </div>
 </div>
 
 <script>
-    function setAlarm() {
-        const time = document.getElementById('alarmTime').value;
-        const text = document.getElementById('speakText').value;
-        const status = document.getElementById('status');
+    let scripts = JSON.parse(localStorage.getItem('my_scripts') || '[]');
+    let currentEditId = null;
 
-        if (!time || !text) {
-            alert("请选择时间和输入内容！");
-            return;
+    // 初始化显示列表
+    function renderList() {
+        const listContainer = document.getElementById('scriptList');
+        listContainer.innerHTML = scripts.map((s, index) => `
+            <div class="script-item">
+                <div class="script-info" onclick="openEditor(${index})">
+                    <strong>${s.title || '未命名剧本'}</strong>
+                    <div style="font-size:12px; color:#888;">最后修改: ${new Date(s.time).toLocaleDateString()}</div>
+                </div>
+                <button onclick="deleteScript(${index})" style="border:none; background:none; color:red;">删除</button>
+            </div>
+        `).join('');
+    }
+
+    function createNewScript() {
+        currentEditId = null;
+        document.getElementById('scriptTitle').value = '';
+        document.getElementById('roleInfo').value = '';
+        document.getElementById('sceneInfo').value = '';
+        document.getElementById('promptInfo').value = '';
+        document.getElementById('editorView').style.display = 'block';
+    }
+
+    function openEditor(index) {
+        currentEditId = index;
+        const s = scripts[index];
+        document.getElementById('scriptTitle').value = s.title;
+        document.getElementById('roleInfo').value = s.role;
+        document.getElementById('sceneInfo').value = s.scene;
+        document.getElementById('promptInfo').value = s.prompt;
+        document.getElementById('editorView').style.display = 'block';
+    }
+
+    function saveCurrentScript() {
+        const newScript = {
+            title: document.getElementById('scriptTitle').value || '未命名',
+            role: document.getElementById('roleInfo').value,
+            scene: document.getElementById('sceneInfo').value,
+            prompt: document.getElementById('promptInfo').value,
+            time: Date.now()
+        };
+
+        if (currentEditId !== null) {
+            scripts[currentEditId] = newScript;
+        } else {
+            scripts.unshift(newScript);
         }
 
-        status.innerText = `已设定：将在 ${time} 播报 "${text}"`;
-
-        // 检查时间的定时器
-        const checkTimer = setInterval(() => {
-            const now = new Date();
-            const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-            
-            if (currentTime === time) {
-                speak(text);
-                clearInterval(checkTimer); // 播报后停止定时器
-                status.innerText = "播报完成！";
-            }
-        }, 1000);
+        localStorage.setItem('my_scripts', JSON.stringify(scripts));
+        // 这里可以添加 Firebase 云端上传逻辑
+        alert('保存成功！');
+        closeEditor();
+        renderList();
     }
 
-    function speak(message) {
-        const msg = new SpeechSynthesisUtterance(message);
-        msg.lang = 'zh-CN';
-        window.speechSynthesis.speak(msg);
+    function copyText(id) {
+        const text = document.getElementById(id).value;
+        navigator.clipboard.writeText(text).then(() => alert('已完整复制！'));
     }
+
+    function deleteScript(index) {
+        if(confirm('确定删除吗？')) {
+            scripts.splice(index, 1);
+            localStorage.setItem('my_scripts', JSON.stringify(scripts));
+            renderList();
+        }
+    }
+
+    function closeEditor() {
+        document.getElementById('editorView').style.display = 'none';
+    }
+
+    renderList();
 </script>
 
 </body>
